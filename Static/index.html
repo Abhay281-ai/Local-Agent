@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Voice — Agent</title>
+<style>
+  :root{
+    --bg: #17140f;
+    --bg-soft: #1f1b14;
+    --line: #332c20;
+    --ink: #ece6d9;
+    --ink-dim: #9a9184;
+    --gold: #e2a53d;
+    --blue: #5fb3c9;
+    --red: #c9615f;
+  }
+  *{ box-sizing: border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    background: radial-gradient(120% 140% at 50% -10%, var(--bg-soft) 0%, var(--bg) 55%);
+    color: var(--ink);
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    display:flex; flex-direction:column; align-items:center;
+    min-height:100%;
+    padding: 24px 16px 32px;
+  }
+  header{
+    width:100%; max-width:520px;
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 4px 2px 20px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 18px;
+  }
+  header h1{
+    font-size: 13px; font-weight:600; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--ink-dim); margin:0;
+  }
+  #dot{ width:7px; height:7px; border-radius:50%; background: var(--ink-dim); display:inline-block; margin-right:7px; transition: background .3s; }
+  #dot.ok{ background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+  #status-line{ font-size:11px; color: var(--ink-dim); display:flex; align-items:center; }
+
+  .mic-wrap{
+    position:relative; width:220px; height:220px;
+    display:flex; align-items:center; justify-content:center;
+    margin: 18px 0 14px;
+  }
+  .ring{
+    position:absolute; border-radius:50%; border:1px solid var(--line);
+    opacity:0; transform: scale(.9);
+  }
+  .ring1{ width:100%; height:100%; }
+  .ring2{ width:130%; height:130%; }
+  #mic{
+    position:relative; z-index:2;
+    width:120px; height:120px; border-radius:50%;
+    border: 1px solid var(--line);
+    background: var(--bg-soft);
+    color: var(--ink);
+    cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    transition: border-color .25s, box-shadow .25s, background .25s;
+  }
+  #mic svg{ width:38px; height:38px; }
+  #mic:active{ transform: scale(.97); }
+
+  body.listening #mic{ border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 26px -4px var(--gold); }
+  body.listening .ring{ border-color: var(--gold); animation: pulse 1.8s ease-out infinite; }
+  body.listening .ring2{ animation-delay: .4s; }
+
+  body.thinking #mic{ border-color: var(--ink-dim); }
+  body.thinking .ring1{ border-color: var(--ink-dim); animation: spin 1.1s linear infinite; opacity:.6; transform:none; border-style: dashed; }
+
+  body.speaking #mic{ border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue), 0 0 26px -4px var(--blue); }
+  body.speaking .ring{ border-color: var(--blue); animation: pulse 1.2s ease-out infinite; }
+  body.speaking .ring2{ animation-delay: .3s; }
+
+  body.error #mic{ border-color: var(--red); }
+
+  @keyframes pulse{
+    0%{ opacity:.55; transform: scale(.85); }
+    100%{ opacity:0; transform: scale(1.25); }
+  }
+  @keyframes spin{ to{ transform: rotate(360deg); } }
+
+  #hint{ font-size:12px; color: var(--ink-dim); min-height: 16px; text-align:center; }
+  #interim{ font-size:13px; color: var(--gold); min-height:18px; text-align:center; max-width: 420px; padding: 0 12px; }
+
+  #controls{ display:flex; gap:10px; margin: 14px 0 6px; }
+  .pill-btn{
+    font-family: inherit; font-size: 11px; letter-spacing:.04em;
+    background: transparent; color: var(--ink-dim); border: 1px solid var(--line);
+    border-radius: 20px; padding: 6px 13px; cursor:pointer; transition: all .2s;
+  }
+  .pill-btn:hover{ color: var(--ink); border-color: var(--ink-dim); }
+  .pill-btn.active{ color: var(--bg); background: var(--gold); border-color: var(--gold); }
+
+  #log{
+    width:100%; max-width:520px; flex:1;
+    margin-top: 20px; padding-top: 16px;
+    border-top: 1px solid var(--line);
+    display:flex; flex-direction:column; gap:14px;
+    overflow-y:auto;
+  }
+  .msg{ font-size: 13.5px; line-height:1.5; max-width: 88%; }
+  .msg .who{ font-size:10px; letter-spacing:.1em; text-transform:uppercase; color: var(--ink-dim); margin-bottom:3px; }
+  .msg.user{ align-self:flex-end; text-align:right; }
+  .msg.agent{ align-self:flex-start; }
+  .msg.user .who{ color: var(--gold); }
+  .msg.agent .who{ color: var(--blue); }
+
+  #settings{
+    width:100%; max-width:520px; margin-top:16px; padding-top:14px; border-top:1px solid var(--line);
+    display:none; flex-direction:column; gap:8px; font-size:12px; color: var(--ink-dim);
+  }
+  #settings.open{ display:flex; }
+  #settings label{ display:flex; flex-direction:column; gap:4px; }
+  #settings input, #settings select{
+    font-family:inherit; font-size:12px; background: var(--bg-soft); color: var(--ink);
+    border:1px solid var(--line); border-radius:6px; padding:7px 9px;
+  }
+  #gear{ background:none; border:none; color:var(--ink-dim); cursor:pointer; font-size:16px; padding:2px 4px; }
+  #gear:hover{ color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Agent · Voice</h1>
+  <div style="display:flex; align-items:center; gap:12px;">
+    <div id="status-line"><span id="dot"></span><span id="status-text">idle</span></div>
+    <button id="gear" title="Settings">⚙</button>
+  </div>
+</header>
+
+<div class="mic-wrap">
+  <div class="ring ring1"></div>
+  <div class="ring ring2"></div>
+  <button id="mic" title="Tap to talk">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+      <path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z"/>
+      <path d="M19 11a7 7 0 0 1-14 0M12 18v3"/>
+    </svg>
+  </button>
+</div>
+
+<div id="hint">tap to talk</div>
+<div id="interim"></div>
+
+<div id="controls">
+  <button class="pill-btn active" id="mute-toggle">voice on</button>
+  <button class="pill-btn" id="new-session">new session</button>
+</div>
+
+<div id="log"></div>
+
+<div id="settings">
+  <label>Server base URL
+    <input id="server-url" placeholder="leave blank to use this page's own origin" />
+  </label>
+  <label>Speech voice
+    <select id="voice-select"></select>
+  </label>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const body = document.body;
+  const micBtn = $('mic');
+  const hint = $('hint');
+  const interim = $('interim');
+  const log = $('log');
+  const dot = $('dot');
+  const statusText = $('status-text');
+  const muteToggle = $('mute-toggle');
+  const newSessionBtn = $('new-session');
+  const gear = $('gear');
+  const settingsPanel = $('settings');
+  const serverUrlInput = $('server-url');
+  const voiceSelect = $('voice-select');
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const canListen = !!SR;
+  const canSpeak = 'speechSynthesis' in window;
+
+  let sessionId = localStorage.getItem('agent_session_id') || null;
+  let serverBase = localStorage.getItem('agent_server_base') || '';
+  let muted = localStorage.getItem('agent_muted') === '1';
+  let chosenVoiceName = localStorage.getItem('agent_voice_name') || '';
+
+  serverUrlInput.value = serverBase;
+  if (muted) { muteToggle.classList.remove('active'); muteToggle.textContent = 'voice off'; }
+
+  function setState(state, text) {
+    body.classList.remove('listening', 'thinking', 'speaking', 'error');
+    if (state) body.classList.add(state);
+    dot.classList.toggle('ok', state === 'listening' || state === 'speaking');
+    statusText.textContent = text || state || 'idle';
+  }
+
+  function addMsg(who, text) {
+    const div = document.createElement('div');
+    div.className = 'msg ' + who;
+    const label = document.createElement('div');
+    label.className = 'who';
+    label.textContent = who === 'user' ? 'you' : 'agent';
+    const body_ = document.createElement('div');
+    body_.textContent = text;
+    div.appendChild(label);
+    div.appendChild(body_);
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function apiUrl(path) {
+    const base = serverBase.trim().replace(/\/$/, '');
+    return base ? base + path : path;
+  }
+
+  // ---- init checks ----
+  if (!canListen) {
+    setState('error', 'no speech recognition');
+    hint.textContent = 'this browser can\'t do speech-to-text — try Chrome (desktop or Android)';
+    micBtn.disabled = true;
+  } else {
+    setState('idle', 'idle');
+  }
+
+  // ---- TTS voice list ----
+  function populateVoices() {
+    const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
+    voiceSelect.innerHTML = '';
+    const def = document.createElement('option');
+    def.value = ''; def.textContent = 'default';
+    voiceSelect.appendChild(def);
+    voices.forEach(v => {
+      const opt = document.createElement('option');
+      opt.value = v.name; opt.textContent = v.name + ' (' + v.lang + ')';
+      if (v.name === chosenVoiceName) opt.selected = true;
+      voiceSelect.appendChild(opt);
+    });
+  }
+  if (canSpeak) {
+    populateVoices();
+    speechSynthesis.onvoiceschanged = populateVoices;
+  }
+  voiceSelect.addEventListener('change', () => {
+    chosenVoiceName = voiceSelect.value;
+    localStorage.setItem('agent_voice_name', chosenVoiceName);
+  });
+
+  gear.addEventListener('click', () => settingsPanel.classList.toggle('open'));
+  serverUrlInput.addEventListener('change', () => {
+    serverBase = serverUrlInput.value.trim();
+    localStorage.setItem('agent_server_base', serverBase);
+  });
+
+  muteToggle.addEventListener('click', () => {
+    muted = !muted;
+    localStorage.setItem('agent_muted', muted ? '1' : '0');
+    muteToggle.classList.toggle('active', !muted);
+    muteToggle.textContent = muted ? 'voice off' : 'voice on';
+    if (muted) speechSynthesis.cancel();
+  });
+
+  newSessionBtn.addEventListener('click', () => {
+    sessionId = null;
+    localStorage.removeItem('agent_session_id');
+    log.innerHTML = '';
+    setState('idle', 'new session');
+  });
+
+  // ---- speech recognition ----
+  let recognizing = false;
+  let recognition = null;
+
+  function startListening() {
+    if (!canListen || recognizing) return;
+    speechSynthesis.cancel(); // interrupt any agent speech if user starts talking
+    recognition = new SR();
+    recognition.lang = 'en-US';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      recognizing = true;
+      setState('listening', 'listening…');
+      hint.textContent = 'tap again to stop';
+    };
+
+    recognition.onresult = (e) => {
+      let finalTranscript = '';
+      let interimTranscript = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finalTranscript += t;
+        else interimTranscript += t;
+      }
+      interim.textContent = interimTranscript;
+      if (finalTranscript.trim()) {
+        interim.textContent = '';
+        recognition.stop();
+        sendMessage(finalTranscript.trim());
+      }
+    };
+
+    recognition.onerror = (e) => {
+      recognizing = false;
+      if (e.error === 'no-speech') {
+        setState('idle', 'idle');
+        hint.textContent = 'didn\'t catch that — tap to try again';
+      } else if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        setState('error', 'mic blocked');
+        hint.textContent = 'microphone permission denied — check browser settings';
+      } else {
+        setState('error', e.error);
+        hint.textContent = 'error: ' + e.error;
+      }
+    };
+
+    recognition.onend = () => {
+      recognizing = false;
+      if (body.classList.contains('listening')) {
+        setState('idle', 'idle');
+        hint.textContent = 'tap to talk';
+      }
+    };
+
+    recognition.start();
+  }
+
+  function stopListening() {
+    if (recognition && recognizing) recognition.stop();
+  }
+
+  micBtn.addEventListener('click', () => {
+    if (body.classList.contains('speaking')) {
+      speechSynthesis.cancel();
+      setState('idle', 'idle');
+      hint.textContent = 'tap to talk';
+      return;
+    }
+    if (recognizing) stopListening();
+    else startListening();
+  });
+
+  // ---- talk to /chat ----
+  async function sendMessage(text) {
+    addMsg('user', text);
+    setState('thinking', 'thinking…');
+    hint.textContent = 'agent is thinking';
+
+    try {
+      const res = await fetch(apiUrl('/chat'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, session_id: sessionId }),
+      });
+
+      if (!res.ok) throw new Error('server responded ' + res.status);
+      const data = await res.json();
+
+      if (data.session_id) {
+        sessionId = data.session_id;
+        localStorage.setItem('agent_session_id', sessionId);
+      }
+
+      const reply = extractReply(data);
+      addMsg('agent', reply);
+      speak(reply);
+    } catch (err) {
+      setState('error', 'connection error');
+      hint.textContent = err.message || 'could not reach the agent';
+      addMsg('agent', '[error] ' + (err.message || 'could not reach the agent'));
+    }
+  }
+
+  // Tries common field names since exact response shape may vary by server.
+  function extractReply(data) {
+    if (typeof data === 'string') return data;
+    const candidates = ['reply', 'response', 'message', 'answer', 'output', 'text', 'content'];
+    for (const key of candidates) {
+      if (typeof data[key] === 'string' && data[key].trim()) return data[key];
+    }
+    return JSON.stringify(data);
+  }
+
+  function speak(text) {
+    if (muted || !canSpeak || !text) {
+      setState('idle', 'idle');
+      hint.textContent = 'tap to talk';
+      return;
+    }
+    speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    if (chosenVoiceName) {
+      const v = speechSynthesis.getVoices().find(v => v.name === chosenVoiceName);
+      if (v) utter.voice = v;
+    }
+    utter.onstart = () => { setState('speaking', 'speaking…'); hint.textContent = 'tap to interrupt'; };
+    utter.onend = () => { setState('idle', 'idle'); hint.textContent = 'tap to talk'; };
+    utter.onerror = () => { setState('idle', 'idle'); hint.textContent = 'tap to talk'; };
+    speechSynthesis.speak(utter);
+  }
+})();
+</script>
+</body>
+</html>
