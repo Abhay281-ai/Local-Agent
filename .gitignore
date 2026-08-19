@@ -3,5 +3,10 @@ __pycache__/
 *.pyc
 .env
 qdrant_storage/
+whatsapp-bridge/
 *.db
 .DS_Store
+.auth_state
+
+
+
